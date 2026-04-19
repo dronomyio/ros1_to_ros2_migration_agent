@@ -1,5 +1,9 @@
 # ROS1 → ROS2 Migration Analysis Agent
 
+<img width="714" height="681" alt="Screenshot 2026-04-19 at 10 57 53 AM" src="https://github.com/user-attachments/assets/ceefeb73-38e5-4a60-8c53-1c5818f513d4" />
+
+The dashed red loop shows the eval-correct cycle — when colcon reports errors, the agent reads them, calls o4-mini again, and retries up to 3 times before moving on.
+
 > **AI-Native Development Lifecycle** — Feasibility Analysis Phase  
 > Agent: `ros1_analyzer.py` | Stack: dronomy.io / Vectorblock / AdaBoost AI
 
