@@ -1,0 +1,87 @@
+version: "3.9"
+
+services:
+
+  unpack:
+    image: python:3.11-slim
+    volumes:
+      - ./zips:/zips:ro
+      - repos_vol:/repos
+    command: >
+      bash -c "
+        apt-get update -q && apt-get install -y -q unzip &&
+        for f in /zips/*.zip; do
+          echo \"Extracting $$f\";
+          unzip -q -o $$f -d /repos/ 2>/dev/null || true;
+        done;
+        echo Done; ls /repos/
+      "
+
+  analyzer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      unpack:
+        condition: service_completed_successfully
+    volumes:
+      - repos_vol:/repos:ro
+      - ./reports:/app/reports
+    command:
+      - bash
+      - -c
+      - |
+        python3 /app/agent/ros1_analyzer.py \
+          /repos/kr_autonomous_flight-master-2 \
+          /repos/kr_mav_control-master \
+          /repos/msckf_vio-master \
+          /repos/ublox-master \
+          --output-dir /app/reports &&
+        python3 /app/agent/run_modern_eval.py \
+          /repos/kr_autonomous_flight-master-2 \
+          /repos/kr_mav_control-master \
+          /repos/msckf_vio-master \
+          /repos/ublox-master \
+          --output-dir /app/reports
+    environment:
+      - PYTHONUNBUFFERED=1
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    depends_on:
+      analyzer:
+        condition: service_completed_successfully
+    volumes:
+      - repos_vol:/repos:ro
+      - ./reports:/app/reports
+    environment:
+      - REPORTS_DIR=/app/reports
+      - REPOS_DIR=/repos
+      - AGENT_SCRIPT=/app/agent/ros1_analyzer.py
+      - MOD_SCRIPT=/app/agent/modern_evaluator.py
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+    ports:
+      - "8011:8000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "3009:80"
+    restart: unless-stopped
+
+volumes:
+  repos_vol:
+  reports_vol:
